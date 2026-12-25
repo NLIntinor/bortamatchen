@@ -1,6 +1,6 @@
 // Gör att sidan går att öppna och ladda om helt utan täckning. Den sparade
 // sidan visas direkt och en nyare version hämtas i bakgrunden till nästa gång.
-const CACHE = 'bortamatchen-0.1.0'
+const CACHE = 'bortamatchen-0.2.0'
 const PAGE = './'
 
 self.addEventListener('install', (ev) => {

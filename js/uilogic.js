@@ -23,3 +23,6 @@ export function parseNumber (raw) {
 
 export const freeEmoji = (all, taken) => all.find((e) => !taken.includes(e)) ?? all[0]
 export const badge = ({ up, waiting }) => (!up && waiting ? String(waiting) : '')
+
+/** Omstart ska inte gå att göra av misstag: orden måste skrivas ut. */
+export const restartWord = (raw) => String(raw ?? '').trim().replace(/\s+/g, ' ').toLowerCase() === 'starta om'

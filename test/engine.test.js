@@ -178,3 +178,24 @@ test('etappens resultat: laget mot motståndaren', () => {
   const r = E.result(E.derive([car('A')]), 1)
   assert.deepEqual([r.us, r.them, r.won], [0, 3, false])
 })
+
+test('ny resa: senaste giltiga erbjudandet gäller och kan tas bort', () => {
+  const m = (room, o = {}) => ev('moved', { room, key: 'k'.repeat(22), keep: true, ...o })
+  const a = m('AAAAAAAA')
+  const b = m('BBBBBBBB')
+  assert.equal(E.derive([a, b]).moved.room, 'BBBBBBBB')
+  assert.equal(E.derive([a, b, ev('hide', { ref: b.id })]).moved.room, 'AAAAAAAA')
+  assert.equal(E.derive([]).moved, null)
+  for (const bad of [m('kort'), m('AAAAAAAA', { key: 'x' }), m(5), m('AAAA"><AA')]) assert.equal(E.derive([bad]).moved, null)
+})
+
+test('ny resa tar med bilar och personer men inget annat, eller ingenting alls', () => {
+  const s = E.derive([car('A'), person('p', 'A'), ans('A', 'quiz:1'), ev('stage', { car: 'A', s: 3 }), ev('line', { car: 'A', s: 1, x: 'rad' })])
+  const next = E.derive(E.carryOver(s, true).map((d) => ev(d.t, d)))
+  assert.deepEqual(next.cars, s.cars)
+  assert.deepEqual(next.people.p.facts, ['f1', 'f2', 'f3'])
+  assert.equal(E.stageOf(next, 'A'), 0)
+  assert.equal(next.lines.length, 0)
+  assert.equal(E.goals(next, 1).every((g) => g.have === 0), true)
+  assert.deepEqual(E.carryOver(s, false), [])
+})

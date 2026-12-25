@@ -8,7 +8,7 @@ import { LEGS } from './plan.js'
 import { Room } from './net.js'
 import { Log, Sync, HELLO_MS } from './sync.js'
 import { newRoom, parseLink, makeLink, openKey, seal, unseal, randomId } from './crypt.js'
-import { esc, fmt, slotLabels, syncText, parseNumber, freeEmoji, badge } from './uilogic.js'
+import { esc, fmt, slotLabels, syncText, parseNumber, freeEmoji, badge, restartWord } from './uilogic.js'
 
 const CAR_EMOJI = ['🫎', '🦊', '🐻', '🦉', '🐺', '🦔', '🐝', '🦖', '🦄', '🐙', '🚀', '⚡']
 const KINDS = {
@@ -56,7 +56,7 @@ const $app = document.getElementById('app')
 const $top = document.getElementById('top')
 const $tabs = document.getElementById('tabs')
 
-const S = { room: null, car: null, tab: 'spela', log: null, sync: null, net: null, state: null, card: null, reveal: null, type: null, clock: null, showSync: false, note: '', carEmoji: null, editing: null, storageFull: false }
+const S = { room: null, car: null, tab: 'spela', log: null, sync: null, net: null, state: null, card: null, reveal: null, type: null, clock: null, showSync: false, note: '', carEmoji: null, editing: null, keep: true, word: '', busy: false, storageFull: false }
 
 function saveLog () {
   // En annan flik kan ha hunnit skriva: slå ihop i stället för att skriva över.
@@ -91,7 +91,7 @@ async function enter (room, car = null) {
     return render()
   }
   S.net?.pause()
-  Object.assign(S, { room, car, state: null, card: null, reveal: null, note: '' })
+  Object.assign(S, { room, car, state: null, card: null, reveal: null, type: null, clock: null, editing: null, word: '', note: '' })
   history.replaceState(null, '', makeLink(location.href, room))
   saveSession()
   // Mobilen måste ha samma id mellan omladdningar för att numreringen ska hålla.
@@ -260,7 +260,30 @@ function topHtml () {
     <button data-act="sync" aria-label="${esc(syncText({ up, waiting: w }))}"><span class="dot ${up ? '' : 'off'}"></span> ${badge({ up, waiting: w })}</button>`
 }
 
+/** Någon har startat en ny resa. Var och en väljer själv att följa med. */
+function movedHtml () {
+  const m = S.state.moved
+  if (!m || m.room === S.room.room) return ''
+  return `<div class="card play"><h2>Det finns en ny resa</h2><p>Någon i laget har startat om spelet. Kolla med de andra innan ni byter.</p>
+    ${btn('follow', 'Följ med till nya resan', 'go')}${btn('hide', 'Det var ett misstag, ta bort', 'ghost slim', m.id)}</div>`
+}
+
+function restartHtml () {
+  const prev = store.get('bm.prev.' + S.room.room)
+  const chip = (v, label) => `<button class="opt ${S.keep === v ? 'right' : ''}" data-act="keep" data-v="${v ? 1 : 0}" aria-pressed="${S.keep === v}">${label}</button>`
+  return `<details id="d-restart" class="card"><summary>Starta om spelet</summary><div class="list">
+    <p>Skapar en ny resa från början: inga mål, svar, rader eller cupminnen. Den gamla resan finns kvar och går att gå tillbaka till.</p>
+    <div class="opts">${chip(true, 'Behåll bilar och personer')}${chip(false, 'Börja helt tomt')}</div>
+    <div><label for="word">Skriv <span class="accent">starta om</span> för att låsa upp knappen</label><input id="word" autocomplete="off" autocapitalize="none" maxlength="20"></div>
+    <button class="btn" data-act="restart" ${restartWord(S.word) && !S.busy ? '' : 'disabled'}>${S.busy ? 'Startar ny resa …' : 'Starta en ny resa'}</button>
+    ${prev ? btn('goback', 'Gå tillbaka till förra resan', 'ghost slim') : ''}</div></details>`
+}
+
 function syncHtml () {
+  return movedHtml() + contactHtml()
+}
+
+function contactHtml () {
   if (!S.showSync) return ''
   const rows = S.net.diag().map((d) => `<li>${esc(d.server)}: ${d.up ? 'uppe' : esc(d.lastError || d.stage)}</li>`).join('')
   const ago = S.sync.lastHeard ? `Hörde en annan mobil för ${Math.round((Date.now() - S.sync.lastHeard) / 1000)} s sedan.` : 'Har inte hört någon annan mobil sedan sidan öppnades.'
@@ -449,7 +472,7 @@ function teamHtml () {
       <div><label for="lwho">Vem är det som påstår?</label><input id="lwho" maxlength="20" autocomplete="off"></div>
       <div><label for="l0">Sant</label><input id="l0" maxlength="140" autocomplete="off"></div><div><label for="l1">Också sant</label><input id="l1" maxlength="140" autocomplete="off"></div>
       <div><label for="l2">Lögnen</label><input id="l2" maxlength="140" autocomplete="off"></div>${btn('lie', 'Skicka utmaningen', 'slim')}</div>
-    <div class="card"><h2>Bjud in fler</h2><p class="small muted">Dela bara länken i laget. Den som har den kan läsa allt.</p><div class="qr">${qr()}</div>${btn('share', 'Dela länken')}${btn('leavecar', 'Byt bil på den här mobilen', 'ghost slim')}</div>`
+    <div class="card"><h2>Bjud in fler</h2><p class="small muted">Dela bara länken i laget. Den som har den kan läsa allt.</p><div class="qr">${qr()}</div>${btn('share', 'Dela länken')}${btn('leavecar', 'Byt bil på den här mobilen', 'ghost slim')}</div>${restartHtml()}`
 }
 
 let qrCache = null
@@ -669,6 +692,48 @@ const actions = {
     add({ t: 'stage', car: S.car, s: to })
     render(true)
   },
+  keep (v) {
+    S.keep = v === '1'
+    render()
+  },
+  async restart () {
+    if (S.busy || !restartWord(val('word'))) return
+    if (!confirm(S.keep ? 'Starta en ny resa? Alla mål och svar börjar om från noll.' : 'Starta en helt tom resa, även utan bilar och personer?')) return
+    S.busy = true
+    const old = { ...S.room, car: S.car }
+    const room = newRoom()
+    const carry = E.carryOver(S.state, S.keep)
+    const car = S.keep ? S.car : null
+    add({ t: 'moved', ...room, keep: S.keep })
+    // Ge beskedet en chans att nå de andra innan vi lämnar det gamla rummet.
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    store.set('bm.prev.' + room.room, old)
+    clear('word')
+    await enter(room, car)
+    S.busy = false
+    S.tab = 'spela'
+    for (const e of carry) S.sync.add(e)
+    saveLog()
+    S.note = 'Ny resa! Dela den nya länken i lagets chatt så att alla kommer med.'
+    refresh()
+    window.scrollTo(0, 0)
+  },
+  async follow () {
+    const m = S.state.moved
+    if (!m || !confirm('Byta till den nya resan? Den gamla finns kvar.')) return
+    const room = { room: m.room, key: m.key }
+    if (!store.get('bm.prev.' + m.room)) store.set('bm.prev.' + m.room, { ...S.room, car: S.car })
+    await enter(room, m.keep ? S.car : null)
+    S.tab = 'spela'
+    render(true)
+  },
+  async goback () {
+    const p = store.get('bm.prev.' + S.room.room)
+    if (!p || !confirm('Gå tillbaka till den förra resan?')) return
+    await enter({ room: p.room, key: p.key }, p.car)
+    S.tab = 'spela'
+    render(true)
+  },
   async share () {
     const url = makeLink(location.href, S.room)
     try {
@@ -688,6 +753,12 @@ document.addEventListener('click', (ev) => {
   if (!el || el.disabled) return
   audio ??= globalThis.AudioContext ? new AudioContext() : null
   actions[el.dataset.act]?.(el.dataset.v)
+})
+
+document.addEventListener('input', (ev) => {
+  if (ev.target.id !== 'word') return
+  S.word = ev.target.value
+  render()
 })
 
 function tick () {

@@ -10,7 +10,7 @@ const isStage = (x) => Number.isInteger(x) && x >= 0 && x <= END
 const dict = () => Object.create(null)
 
 export function derive (events) {
-  const s = { cars: dict(), people: dict(), stage: dict(), ans: dict(), tiles: dict(), lines: [], lies: [], pepps: [], mems: [], feed: [] }
+  const s = { cars: dict(), people: dict(), stage: dict(), ans: dict(), tiles: dict(), lines: [], lies: [], pepps: [], mems: [], feed: [], moved: null }
   const sorted = events.slice().sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1))
   const hidden = new Set(sorted.filter((e) => e.t === 'hide').map((e) => e.ref))
   for (const e of sorted) {
@@ -20,6 +20,10 @@ export function derive (events) {
       const facts = Array.isArray(e.facts) ? e.facts.map((f) => text(f)).filter(Boolean).slice(0, 5) : []
       if (!s.people[e.pid]) s.feed.push(e)
       s.people[e.pid] = { pid: e.pid, name: text(e.name, 20), car: isId(e.car) ? e.car : '', facts, ref: e.id }
+      continue
+    }
+    if (e.t === 'moved') {
+      if (/^[\w-]{8}$/.test(e.room) && /^[\w-]{22}$/.test(e.key)) s.moved = { id: e.id, room: e.room, key: e.key, keep: e.keep === true }
       continue
     }
     if (!isId(e.car)) continue
@@ -55,6 +59,15 @@ export function derive (events) {
   }
   s.feed = s.feed.slice(-40).reverse()
   return s
+}
+
+/** Det som följer med till en ny resa: bilar och personer, eller ingenting. */
+export function carryOver (s, keep) {
+  if (!keep) return []
+  return [
+    ...Object.values(s.cars).map((c) => ({ t: 'car', ...c })),
+    ...Object.values(s.people).map(({ pid, name, car, facts }) => ({ t: 'person', pid, name, car, facts }))
+  ]
 }
 
 export const stageOf = (s, car) => s.stage[car] ?? 0

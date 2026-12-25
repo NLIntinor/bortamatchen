@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { esc, fmt, slotLabels, syncText, parseNumber, freeEmoji, badge } from '../js/uilogic.js'
+import { esc, fmt, slotLabels, syncText, parseNumber, freeEmoji, badge, restartWord } from '../js/uilogic.js'
 
 test('esc skyddar mot HTML i namn och texter', () => {
   assert.equal(esc('<b a="1">\'&'), '&lt;b a=&quot;1&quot;&gt;&#39;&amp;')
@@ -35,4 +35,8 @@ test('antalet osända visas bara utan täckning', () => {
   assert.equal(badge({ up: true, waiting: 9 }), '')
   assert.equal(badge({ up: false, waiting: 9 }), '9')
   assert.equal(badge({ up: false, waiting: 0 }), '')
+})
+test('omstart kräver att man skriver exakt rätt ord', () => {
+  for (const ok of ['starta om', ' Starta  OM ']) assert.equal(restartWord(ok), true, ok)
+  for (const no of ['', 'starta', 'startaom', 'starta om nu', 'ja', null]) assert.equal(restartWord(no), false, String(no))
 })

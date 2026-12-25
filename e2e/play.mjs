@@ -5,9 +5,9 @@ import { chromium } from 'playwright-core'
 import { createServer } from 'node:http'
 import { readFileSync, mkdirSync } from 'node:fs'
 
-// Två oberoende delar som kan köras samtidigt: 'natet' och 'resan'.
+// Oberoende delar som kan köras samtidigt: 'natet', 'resan' och 'omstart'.
 const part = process.argv[2]
-if (!['natet', 'resan'].includes(part)) throw new Error('Ange natet eller resan')
+if (!['natet', 'resan', 'omstart'].includes(part)) throw new Error('Ange natet, resan eller omstart')
 const out = 'e2e/shots-' + part
 mkdirSync(out, { recursive: true })
 const server = createServer((req, res) => {
@@ -112,6 +112,34 @@ await tab(a, 'spela')
 await a.page.click('#d-goal summary')
 await shot(a, '08-mål')
 
+} else if (part === 'omstart') {
+await play(a, 4)
+const old = a.page.url()
+await tab(a, 'laget')
+check(!(await a.page.isVisible('[data-act=restart]')), 'omstart är gömd tills man fäller ut den')
+await a.page.click('#d-restart summary')
+check(await a.page.isDisabled('[data-act=restart]'), 'knappen är låst från början')
+await a.page.fill('#word', 'starta')
+check(await a.page.isDisabled('[data-act=restart]'), 'halva ordet räcker inte')
+await a.page.type('#word', ' om')
+check(await a.page.isEnabled('[data-act=restart]'), 'rätt ord låser upp')
+await shot(a, '01-omstart')
+await act(a, 'restart')
+check(await sees(a, 'Ny resa!'), 'ny resa startar')
+check(a.page.url() !== old && (await a.page.innerText('#top')).includes('0 mål'), 'ny länk och noll mål')
+check(await sees(a, '2 i er bil, 6 i hela laget'), 'bilar och personer följer med')
+await shot(a, '02-ny-resa')
+check(b.page.url() === old && await sees(b, 'Det finns en ny resa'), 'bil B är kvar men får frågan')
+await shot(b, '03-erbjudande')
+await act(b, 'follow')
+check(await sees(b, '4 i er bil, 6 i hela laget'), 'bil B följer med i samma bil')
+check(b.page.url() === a.page.url(), 'båda är i samma resa')
+await tab(a, 'laget')
+await a.page.click('#d-restart summary')
+await act(a, 'goback')
+check(await sees(a, 'Etappens regel') && a.page.url() === old, 'det går att gå tillbaka till den gamla resan')
+await act(a, 'hide')
+check(await a.page.waitForFunction(() => !document.querySelector('[data-act=follow]'), null, { timeout: 5000 }).then(() => true, () => false), 'ett misstag går att ta bort')
 } else {
 await b.page.fill('#line', 'och hejar på varandra i matchen')
 await act(b, 'line')

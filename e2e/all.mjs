@@ -1,6 +1,6 @@
-// Kör båda delarna samtidigt och misslyckas om någon av dem gör det.
+// Kör delarna samtidigt och misslyckas om någon av dem gör det.
 import { spawn } from 'node:child_process'
-const codes = await Promise.all(['natet', 'resan'].map((part) => new Promise((resolve) => {
+const codes = await Promise.all(['natet', 'resan', 'omstart'].map((part) => new Promise((resolve) => {
   let log = ''
   const p = spawn(process.execPath, ['e2e/play.mjs', part])
   p.stdout.on('data', (d) => { log += d })
